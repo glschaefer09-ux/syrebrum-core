@@ -11,5 +11,5 @@ Run for every release. Don't tag until every box is checked.
 7. Independent review re-run on the release commit; no open High or Medium findings.
 8. README claims each map to a passing test; REVIEW is updated.
 9. No private product names, paths, hosts, emails or tokens in any file.
-10. Tag `vX.Y.Z`, create the GitHub release, and confirm private vulnerability reporting is on.
+10. Tag `vX.Y.Z` and push the tag. The `release` workflow builds it and waits; approve the `pypi` deployment to publish to PyPI and attach the files to the GitHub release. Confirm private vulnerability reporting is on.
 11. Within an hour: re-run the scans on the public repository and check every link on the website.
