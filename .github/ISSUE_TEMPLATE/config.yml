@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question, idea or something you built
+    url: https://github.com/glschaefer09-ux/syrebrum-core/discussions
+    about: Ask, suggest and show your work in Discussions.
+  - name: Security problem
+    url: https://github.com/glschaefer09-ux/syrebrum-core/security/advisories/new
+    about: Report it privately. Please don't open a public issue.
+  - name: Developer space
+    url: https://www.syrebrum.com/developers/
+    about: Guides and extension points for building on Core.

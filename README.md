@@ -22,9 +22,10 @@ Status: v0.1.0 (first release). Apache-2.0. Maintained by
 | Parallel threads and processes never hold a current lease on the same job | `test_concurrent_threads_never_double_claim`, `test_concurrent_processes_never_double_claim` |
 | Every state change writes a hash-chained receipt; `verify` checks the chain and each job's kind, payload, result and state against its receipts; a saved head detects removed history up to that point | `test_tampering_detected`, `test_verify_detects_payload_and_result_edits`, `test_verify_detects_kind_change_and_removed_job`, `test_head_detects_truncation` |
 | The local model adapter talks only to loopback addresses (127.0.0.1, ::1, localhost) unless you opt in, ignores proxies, never follows redirects, and has a call budget | `tests/test_providers_cli.py` |
+| The example engine in `examples/` allows only exactly listed (tool, target) pairs, listens only locally, and gives no answer to a request it can't verify | `tests/test_example_engine.py` |
 | The inventory is read-only, runs no programs, makes no network calls and replaces the host name with a pseudonymous hash | `test_inventory_runs_no_programs_and_no_network` |
 
-240 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs
+276 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs
 Linux on 3.10 to 3.14 and Windows and macOS on 3.13.
 
 ## Install
@@ -76,11 +77,14 @@ w.run()
 ## Documents
 
 - [docs/SPEC.md](docs/SPEC.md): the FailStop protocol v1, so anyone can build a compatible engine
+- [docs/EXTENDING.md](docs/EXTENDING.md): how to build handlers, engines and adapters on Core, with a ten-minute tour
+- [examples/allowlist_engine.py](examples/allowlist_engine.py): a teaching example of a v1 engine (not a reference engine, not for production)
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what Core defends against and what it doesn't
 - [docs/DATA.md](docs/DATA.md): what is stored and what is sent (nothing, by default)
 - [docs/PROVENANCE.md](docs/PROVENANCE.md): where the code came from and how it's licensed
 - [docs/REVIEW-v0.1.md](docs/REVIEW-v0.1.md): independent review and scan results
-- [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md), [CONTRIBUTING.md](CONTRIBUTING.md)
+- [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md), [CONTRIBUTING.md](CONTRIBUTING.md),
+  [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ## Roadmap (not in v0.1)
 
