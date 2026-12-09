@@ -5,6 +5,10 @@ checks and no analytics. It opens network connections only when you ask it
 to:
 - to a FailStop engine at the address you configure (local only), and
 - to an Ollama model server you configure (127.0.0.1 unless you opt in).
+- to Meta Model API (`https://api.meta.ai/v1`), only if your own code
+  constructs `MetaModelProvider` with an API key. That adapter sends the
+  prompts you give it to Meta. No command, default or environment variable
+  turns it on by itself, and the key is never written to the database.
 
 **Stored:** one SQLite database, `~/.syrebrum/core.db`, plus SQLite's
 `core.db-wal` and `core.db-shm` working files next to it. The folder is
