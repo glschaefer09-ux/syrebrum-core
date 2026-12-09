@@ -22,6 +22,8 @@ Status: v0.1.0 (first release). Apache-2.0. Maintained by
 | Parallel threads and processes never hold a current lease on the same job | `test_concurrent_threads_never_double_claim`, `test_concurrent_processes_never_double_claim` |
 | Every state change writes a hash-chained receipt; `verify` checks the chain and each job's kind, payload, result and state against its receipts; a saved head detects removed history up to that point | `test_tampering_detected`, `test_verify_detects_payload_and_result_edits`, `test_verify_detects_kind_change_and_removed_job`, `test_head_detects_truncation` |
 | The local model adapter talks only to loopback addresses (127.0.0.1, ::1, localhost) unless you opt in, ignores proxies, never follows redirects, and has a call budget | `tests/test_providers_cli.py` |
+| The optional Meta Model API adapter is off unless you construct it with a key, accepts only `https://api.meta.ai/v1` (or loopback), never follows redirects, keeps the key out of errors and `repr`, and has a call budget | `tests/test_meta_provider.py` |
+| An agent that obeys an injected instruction still cannot run a command, send data out, load a pickle or pay; each refusal is a chained receipt | `tests/test_decoy_demo.py`, `examples/decoy_demo/` |
 | The inventory is read-only, runs no programs, makes no network calls and replaces the host name with a pseudonymous hash | `test_inventory_runs_no_programs_and_no_network` |
 
 240 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs

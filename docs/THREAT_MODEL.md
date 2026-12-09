@@ -26,6 +26,7 @@ effect handler could change.
 | A finished or cancelled job edited back to `queued` or `leased` in the database | `claim` and lease expiry act only when the receipts agree with the row; `verify` checks the order of each job's receipts and its state |
 | A handler whose effect ran but whose result can't be stored (not JSON, too large, database error) | The job fails for good instead of retrying, so the effect doesn't run twice (a crash or lost lease mid-effect is still retried: at-least-once) |
 | Proxy settings sending prompts off the machine | The Ollama adapter ignores proxy environment variables, pins `localhost` to 127.0.0.1 and requires a real `True` to allow a remote host |
+| A remote model key leaking or being redirected | The Meta Model API adapter accepts only the official HTTPS host or loopback, refuses redirects, ignores proxies unless asked, and reports HTTP errors by status code only, without the response body or request headers |
 | Other users reading the job database | The database file is created owner-only (0600) on Linux/macOS; symlinks and other users' files are refused |
 
 ## Not defended (out of scope for v0.1)
