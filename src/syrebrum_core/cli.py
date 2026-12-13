@@ -3,7 +3,7 @@
 """Command line: syrebrum-core <command>. Run with --help for details.
 
 Exit codes: 0 ok, 2 bad input or unusable database, 3 effect denied,
-4 verification failed.
+4 verification failed. `demo` exits 3: its effect is denied, which is the point.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from . import demo as demo_cmd
 from . import inventory as inv
 from .contracts import ContractError, JobState, Task, parse_json_object
 from .failstop import EffectRequest, NoFailStop, SocketFailStop, check
@@ -73,8 +74,21 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("target")
     e.add_argument("--failstop")
 
+    d = sub.add_parser(
+        "demo", help="watch a hostile effect get denied, with a receipt (exits 3)",
+        description="Queues a job that tries to delete a file, in a throwaway folder, and runs it "
+                    "through the normal worker with no policy engine. The effect is denied, the file "
+                    "survives, and the hash-chained receipt is shown and verified. No network; "
+                    "nothing is written outside the throwaway folder; --db and SYREBRUM_FAILSTOP are ignored.",
+        epilog="Exits 3 because the demo effect is denied - that is the success case. "
+               "Exit 4 means the demo did not end in a clean deny.")
+    d.add_argument("--keep", action="store_true", help="keep the throwaway folder so you can run verify on it")
+    d.add_argument("--json", action="store_true", help="machine-readable output")
+
     a = p.parse_args(argv)
     try:
+        if a.cmd == "demo":
+            return demo_cmd.main(keep=a.keep, as_json=a.json)
         if a.cmd == "inventory":
             _out(inv.collect())
             return 0
