@@ -63,7 +63,7 @@ from syrebrum_core.failstop import SocketFailStop
 from syrebrum_core.jobs import JobBoard
 from syrebrum_core.worker import Worker
 
-board = JobBoard("jobs.db")
+board = JobBoard(":memory:")   # or a file in a folder only you can write to
 worker = Worker(board, "my-worker", SocketFailStop("tcp://127.0.0.1:8765"))
 
 def write_note(target: str, args: dict) -> dict:

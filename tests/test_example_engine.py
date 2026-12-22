@@ -224,11 +224,17 @@ def test_unix_socket_file_is_never_deleted_for_you(monkeypatch, capsys):
         policy.write_text(json.dumps(POLICY), encoding="utf-8")
         monkeypatch.setattr(engine, "serve", lambda sock, policy: None)
         assert engine.main([str(policy), f"unix:{path}"]) == 0
-        assert path.exists() and f"Delete {path}" in capsys.readouterr().err
+        assert path.exists() and f"{path} was left in place" in capsys.readouterr().err
         assert engine.main([str(policy), f"unix:{path}"]) == 2  # and never reused silently
         assert "already exists" in capsys.readouterr().err
         path.unlink()
         assert engine.main([str(policy), f"unix:{path}"]) == 0
+
+
+def test_unix_address_is_refused_where_the_file_would_not_be_private(monkeypatch):
+    monkeypatch.setattr(engine.os, "name", "nt")
+    with pytest.raises(ContractError, match="use tcp://127.0.0.1"):
+        engine.listen("unix:/tmp/s")
 
 
 def test_default_timeout_is_shorter_than_cores():

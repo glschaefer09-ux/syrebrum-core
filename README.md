@@ -27,7 +27,7 @@ Status: v0.2.0. Apache-2.0. Maintained by
 | Core never falls back to the example engine: only `demo` uses it | `test_nothing_but_the_demo_uses_the_example_engine` |
 | The inventory is read-only, runs no programs, makes no network calls and replaces the host name with a pseudonymous hash | `test_inventory_runs_no_programs_and_no_network` |
 
-306 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs
+309 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs
 Linux on 3.10 to 3.14 and Windows and macOS on 3.13.
 
 ## Install
@@ -103,7 +103,7 @@ from syrebrum_core.jobs import JobBoard
 from syrebrum_core.contracts import Task
 from syrebrum_core.worker import Worker
 
-board = JobBoard("jobs.db")
+board = JobBoard(":memory:")   # or a file in a folder only you can write to
 board.submit(Task("files.write", {"target": "out.txt", "args": {"text": "hello"}}))
 
 def my_writer(target: str, args: dict) -> dict:   # gets exactly what FailStop approved
@@ -120,16 +120,16 @@ print(job.state.value, job.result["reason"])
 
 ## Documents
 
-- [docs/SPEC.md](docs/SPEC.md): the FailStop protocol v1, so anyone can build a compatible engine
-- [docs/EXTENDING.md](docs/EXTENDING.md): how to build handlers, engines and adapters on Core, with a ten-minute tour
-- [src/syrebrum_core/example_engine.py](src/syrebrum_core/example_engine.py): a teaching example of a v1 engine (not a reference engine, not for production)
-- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what Core defends against and what it doesn't
-- [docs/DATA.md](docs/DATA.md): what is stored and what is sent (nothing, by default)
-- [docs/PROVENANCE.md](docs/PROVENANCE.md): where the code came from and how it's licensed
-- [docs/REVIEW-v0.1.md](docs/REVIEW-v0.1.md): independent review and scan results
-- [CHANGELOG.md](CHANGELOG.md): what changed, release by release
-- [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md), [CONTRIBUTING.md](CONTRIBUTING.md),
-  [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- [docs/SPEC.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/SPEC.md): the FailStop protocol v1, so anyone can build a compatible engine
+- [docs/EXTENDING.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/EXTENDING.md): how to build handlers, engines and adapters on Core, with a ten-minute tour
+- [src/syrebrum_core/example_engine.py](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/src/syrebrum_core/example_engine.py): a teaching example of a v1 engine (not a reference engine, not for production)
+- [docs/THREAT_MODEL.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/THREAT_MODEL.md): what Core defends against and what it doesn't
+- [docs/DATA.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/DATA.md): what is stored and what is sent (nothing, by default)
+- [docs/PROVENANCE.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/PROVENANCE.md): where the code came from and how it's licensed
+- [docs/REVIEW-v0.1.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/REVIEW-v0.1.md): independent review and scan results
+- [CHANGELOG.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/CHANGELOG.md): what changed, release by release
+- [SECURITY.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/SECURITY.md), [SUPPORT.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/SUPPORT.md), [CONTRIBUTING.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/CONTRIBUTING.md),
+  [GOVERNANCE.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/GOVERNANCE.md), [CODE_OF_CONDUCT.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/CODE_OF_CONDUCT.md)
 
 ## Roadmap (not in v0.2)
 
@@ -140,6 +140,6 @@ signed receipts, and a reference FailStop engine.
 ## License
 
 Apache-2.0, copyright 2026 CCD Enterprise & Development LLC. See
-[LICENSE](LICENSE) and [NOTICE](NOTICE). The license doesn't cover the Syrebrum
-or FailStop names; see [TRADEMARKS.md](TRADEMARKS.md). Commercial products are
-described in [COMMERCIAL.md](COMMERCIAL.md).
+[LICENSE](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/LICENSE) and [NOTICE](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/NOTICE). The license doesn't cover the Syrebrum
+or FailStop names; see [TRADEMARKS.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/TRADEMARKS.md). Commercial products are
+described in [COMMERCIAL.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/COMMERCIAL.md).

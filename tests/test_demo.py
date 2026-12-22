@@ -3,6 +3,7 @@
 import ast
 import json
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -177,6 +178,20 @@ def test_nothing_but_the_demo_uses_the_example_engine():
     src = Path(demo.__file__).parent
     users = {p.name for p in src.rglob("*.py") if "example_engine" in p.read_text(encoding="utf-8")}
     assert users == {"demo.py", "example_engine.py"}
+
+
+def test_keep_prints_commands_that_work_here(capsys):
+    """Many systems have no `python` command, or one that doesn't have Core installed."""
+    assert cli.main(["demo", "--keep"]) == 0
+    assert f"{sys.executable} -m syrebrum_core.example_engine" in capsys.readouterr().out.replace('"', "")
+
+
+def test_readme_links_work_on_pypi_and_point_at_real_files():
+    root = Path(__file__).resolve().parents[1]
+    links = re.findall(r"\]\(([^)]+)\)", (root / "README.md").read_text(encoding="utf-8"))
+    assert links and all(link.startswith("https://") for link in links)  # relative links are dead on PyPI
+    ours = [link.split("/blob/main/")[1] for link in links if "/blob/main/" in link]
+    assert len(ours) > 10 and [f for f in ours if not (root / f).is_file()] == []
 
 
 def test_core_imports_only_the_standard_library():

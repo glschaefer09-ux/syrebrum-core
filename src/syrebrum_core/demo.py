@@ -177,11 +177,12 @@ def _human(r: dict) -> str:
               "exactly what one small list names. Without an engine, Core refuses every effect."]
     if r["workspace"]:
         db, ws = r["database"], r["workspace"]
+        python = f'"{sys.executable}"' if " " in sys.executable else sys.executable  # the one that has Core
         lines += ["", "Kept, so you can check it yourself:",
                   f'  syrebrum-core --db "{db}" verify',
                   f'  syrebrum-core --db "{db}" receipts',
                   "Run the same engine yourself, then ask it from a second terminal:",
-                  f'  python -m syrebrum_core.example_engine "{Path(ws) / "policy.json"}" tcp://127.0.0.1:8765',
+                  f'  {python} -m syrebrum_core.example_engine "{Path(ws) / "policy.json"}" tcp://127.0.0.1:8765',
                   f'  syrebrum-core check {TOOL} "{Path(ws) / LISTED}" --failstop tcp://127.0.0.1:8765',
                   f"Delete {ws} when you're done."]
     else:

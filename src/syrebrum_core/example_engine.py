@@ -57,6 +57,7 @@ MAX_REQUEST_DEPTH = MAX_DEPTH + 2  # the message and request objects wrap args
 CONNECTION_TIMEOUT_S = 2.0  # under Core's 5 s, so one stalled client can't use up the next one's wait
 LISTED_REASON = "listed in the example allowlist"
 UNLISTED_REASON = "not listed in the example allowlist"
+_umask_lock = threading.Lock()
 _MESSAGE_FIELDS = {"v", "type", "request", "request_hash"}
 _REQUEST_FIELDS = {"principal", "tool", "target", "args", "idempotency_key", "tenant", "expires_at"}
 
@@ -131,21 +132,16 @@ def listen(address: str) -> socket.socket:
     """Open a listening socket on a local address only: unix:/path or tcp://LOOPBACK:PORT."""
     if any(ord(c) < 33 or ord(c) == 127 for c in address):
         raise ContractError("address can't contain spaces or control characters")  # Core's client refuses them too
-    if address.startswith("unix:") and hasattr(socket, "AF_UNIX"):
+    if address.startswith("unix:"):
+        if os.name != "posix":  # Windows wouldn't make the socket file owner-only
+            raise ContractError("unix: needs Linux or macOS; use tcp://127.0.0.1:PORT here")
         path = address[5:]
         if not path:
             raise ContractError("unix: address needs a socket path")
         if os.path.lexists(path):
-            raise ContractError(f"{path} already exists; if no engine is using it, delete it and try again")
+            raise ContractError(f"{path} already exists; choose a path that is not in use")
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        old = os.umask(0o177)  # the socket is created owner-only
-        try:
-            sock.bind(path)
-        except OSError:
-            sock.close()
-            raise
-        finally:
-            os.umask(old)
+        where: str | tuple[str, int] = path
     elif address.startswith("tcp://"):
         host, _, port = address[6:].rpartition(":")
         host = host.strip("[]")
@@ -155,16 +151,25 @@ def listen(address: str) -> socket.socket:
         except ValueError:
             raise ContractError("TCP address must be a loopback IP and port") from None
         sock = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
-        if os.name == "posix":  # lets you stop and restart on the same port; on Windows it would allow port sharing
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            sock.bind((host, int(port)))
-        except OSError:
-            sock.close()
-            raise
+        where = (host, int(port))
     else:
         raise ContractError("address must start with unix: or tcp://")
-    sock.listen(8)
+    try:
+        if address.startswith("unix:"):
+            with _umask_lock:  # umask belongs to the whole process, so change it one thread at a time
+                old = os.umask(0o177)  # the socket file is created owner-only
+                try:
+                    sock.bind(where)
+                finally:
+                    os.umask(old)
+        else:
+            if os.name == "posix":  # lets you restart on the same port; on Windows it would allow port sharing
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(where)
+        sock.listen(8)
+    except OSError:
+        sock.close()
+        raise
     return sock
 
 
@@ -233,8 +238,8 @@ def main(argv: list[str] | None = None) -> int:
             serve(sock, policy)
     except KeyboardInterrupt:
         pass
-    if socket_path:  # never deleted for you: by now the name could belong to something else
-        print(f"stopped. Delete {socket_path} before you use that path again", file=sys.stderr)
+    if socket_path:  # not deleted for you: by now the name could belong to something else
+        print(f"stopped. {socket_path} was left in place, so use a new path next time", file=sys.stderr)
     return 0
 
 
