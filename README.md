@@ -126,7 +126,8 @@ print(job.state.value, job.result["reason"])
 - [docs/THREAT_MODEL.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/THREAT_MODEL.md): what Core defends against and what it doesn't
 - [docs/DATA.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/DATA.md): what is stored and what is sent (nothing, by default)
 - [docs/PROVENANCE.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/PROVENANCE.md): where the code came from and how it's licensed
-- [docs/REVIEW-v0.1.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/REVIEW-v0.1.md): independent review and scan results
+- [docs/REVIEW-v0.1.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/REVIEW-v0.1.md): independent review and scan results for v0.1
+- [docs/REVIEW-v0.2.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/docs/REVIEW-v0.2.md): the same for what v0.2 adds
 - [CHANGELOG.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/CHANGELOG.md): what changed, release by release
 - [SECURITY.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/SECURITY.md), [SUPPORT.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/SUPPORT.md), [CONTRIBUTING.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/CONTRIBUTING.md),
   [GOVERNANCE.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/GOVERNANCE.md), [CODE_OF_CONDUCT.md](https://github.com/glschaefer09-ux/syrebrum-core/blob/main/CODE_OF_CONDUCT.md)
