@@ -4,8 +4,13 @@
 checks and no analytics. It opens network connections only when you ask it
 to:
 - to a FailStop engine at the address you configure (local only),
-- to the teaching engine on 127.0.0.1 while `syrebrum-core demo` runs, and
-- to an Ollama model server you configure (127.0.0.1 unless you opt in).
+- to the teaching engine on 127.0.0.1 while `syrebrum-core demo` runs,
+- to an Ollama model server you configure (127.0.0.1 unless you opt in), and
+- to Nebius Token Factory (`https://api.tokenfactory.nebius.com/v1`), only if
+  your own code constructs `NebiusProvider` with an API key. It sends Nebius
+  the prompts you give it, and Nebius's terms apply to them. No command,
+  default or environment variable turns it on by itself, and the adapter never
+  writes the key to disk.
 
 **Stored:** one SQLite database, `~/.syrebrum/core.db`, plus SQLite's
 `core.db-wal` and `core.db-shm` working files next to it. The folder is
