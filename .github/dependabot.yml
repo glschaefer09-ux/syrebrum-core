@@ -5,3 +5,5 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    cooldown: # skip releases younger than a week, so a bad one can be caught first; security fixes don't wait
+      default-days: 7
