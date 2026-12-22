@@ -1,0 +1,209 @@
+# SPDX-FileCopyrightText: 2026 CCD Enterprise & Development LLC
+# SPDX-License-Identifier: Apache-2.0
+"""A teaching example of a FailStop protocol v1 engine. NOT for production.
+
+It answers "allow" only when a request's (tool, target) pair is listed, exactly,
+in a policy file. Everything else is "deny". It exists so you can watch the
+allow path work end to end and see what a compatible engine has to do:
+
+  1. read one JSON line, with a size cap and a timeout;
+  2. rebuild the request and check that the hash matches;
+  3. decide;
+  4. reply with exactly the six v1 fields, echoing the request hash.
+
+What it deliberately leaves out (a real engine needs all of these): who is
+asking (principal, tenant), what the arguments are, human approval ("hold"),
+rate limits, its own audit log, and any protection for the policy file. The
+match is an exact string comparison, with no patterns and no path handling,
+so "/srv/out.txt" and "/srv/./out.txt" are different targets.
+
+Policy file (JSON):
+
+  {"policy_version": "demo-1",
+   "allow": [{"tool": "fs.write", "target": "/srv/demo/out.txt"}]}
+
+Run:
+
+  python examples/allowlist_engine.py policy.json tcp://127.0.0.1:8765
+  syrebrum-core check fs.write /srv/demo/out.txt --failstop tcp://127.0.0.1:8765
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+from syrebrum_core import PROTOCOL_VERSION
+from syrebrum_core.contracts import (
+    ContractError,
+    check_id,
+    is_unicode_text,
+    parse_json_object,
+)
+from syrebrum_core.failstop import EffectRequest
+
+MAX_REQUEST_BYTES = 128 * 1024  # args may be 64 KiB; JSON escaping can roughly double that
+CONNECTION_TIMEOUT_S = 5.0
+_MESSAGE_FIELDS = {"v", "type", "request", "request_hash"}
+_REQUEST_FIELDS = {"principal", "tool", "target", "args", "idempotency_key", "tenant", "expires_at"}
+
+
+class Policy:
+    """An exact-match allowlist of (tool, target) pairs."""
+
+    def __init__(self, policy_version: str, pairs: set[tuple[str, str]]) -> None:
+        self.policy_version, self.pairs = policy_version, frozenset(pairs)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Policy:
+        if not isinstance(data, dict) or set(data) != {"policy_version", "allow"}:
+            raise ContractError("policy must have exactly the fields policy_version and allow")
+        version, rules = data["policy_version"], data["allow"]
+        if not is_unicode_text(version) or not 0 < len(version) <= 64:
+            raise ContractError("policy_version must be a string of 1-64 characters")
+        if not isinstance(rules, list):
+            raise ContractError("allow must be a list")
+        pairs = set()
+        for rule in rules:
+            if not isinstance(rule, dict) or set(rule) != {"tool", "target"}:
+                raise ContractError("each allow rule must have exactly the fields tool and target")
+            check_id("tool", rule["tool"])
+            if not is_unicode_text(rule["target"]) or not 0 < len(rule["target"]) <= 1024:
+                raise ContractError("target must be a string of 1-1024 characters")
+            pairs.add((rule["tool"], rule["target"]))
+        return cls(version, pairs)
+
+    @classmethod
+    def load(cls, path: str | Path) -> Policy:
+        return cls.from_dict(parse_json_object(Path(path).read_text(encoding="utf-8")))
+
+    def verdict(self, request: EffectRequest) -> tuple[str, str]:
+        if (request.tool, request.target) in self.pairs:
+            return "allow", "listed in the example allowlist"
+        return "deny", "not listed in the example allowlist"
+
+
+def answer(line: bytes, policy: Policy) -> bytes | None:
+    """Return the reply for one request line, or None to close without answering.
+
+    Core treats a missing answer as a deny, so None is always the safe choice
+    when the request can't be trusted.
+    """
+    try:
+        msg = parse_json_object(line.decode("utf-8"))
+        if set(msg) != _MESSAGE_FIELDS or msg["v"] != PROTOCOL_VERSION or msg["type"] != "decide":
+            return None
+        fields = msg["request"]
+        if not isinstance(fields, dict) or set(fields) != _REQUEST_FIELDS or fields["expires_at"] == 0:
+            return None
+        request = EffectRequest(**fields)  # validates every field and computes the hash
+    except (UnicodeDecodeError, ContractError, TypeError):
+        return None
+    if msg["request_hash"] != request.request_hash:
+        return None  # the hash doesn't describe this request
+    if request.expired:
+        verdict, reason = "deny", "request expired"
+    else:
+        verdict, reason = policy.verdict(request)
+    reply = {"v": PROTOCOL_VERSION, "verdict": verdict, "reason": reason, "request_hash": request.request_hash,
+             "policy_version": policy.policy_version, "approval_id": None}
+    return json.dumps(reply).encode("utf-8") + b"\n"
+
+
+def listen(address: str) -> socket.socket:
+    """Open a listening socket on a local address only: unix:/path or tcp://LOOPBACK:PORT."""
+    if address.startswith("unix:") and hasattr(socket, "AF_UNIX"):
+        path = address[5:]
+        if not path or os.path.lexists(path):
+            raise ContractError("unix: address needs a socket path that doesn't exist yet")
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        old = os.umask(0o177)  # the socket is created owner-only
+        try:
+            sock.bind(path)
+        finally:
+            os.umask(old)
+    elif address.startswith("tcp://"):
+        host, _, port = address[6:].rpartition(":")
+        host = host.strip("[]")
+        try:
+            if "%" in host or not ipaddress.ip_address(host).is_loopback or not 0 <= int(port) < 65536:
+                raise ValueError
+        except ValueError:
+            raise ContractError("TCP address must be a loopback IP and port") from None
+        sock = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
+        sock.bind((host, int(port)))
+    else:
+        raise ContractError("address must start with unix: or tcp://")
+    sock.listen(8)
+    return sock
+
+
+def _handle(conn: socket.socket, policy: Policy) -> None:
+    deadline = time.monotonic() + CONNECTION_TIMEOUT_S
+    buf = b""
+    while b"\n" not in buf:
+        left = deadline - time.monotonic()
+        if left <= 0 or len(buf) > MAX_REQUEST_BYTES:
+            return
+        conn.settimeout(left)
+        chunk = conn.recv(4096)
+        if not chunk:
+            return
+        buf += chunk
+    reply = answer(buf.split(b"\n", 1)[0], policy)
+    if reply is not None:
+        conn.settimeout(max(0.1, deadline - time.monotonic()))
+        conn.sendall(reply)
+
+
+def serve(sock: socket.socket, policy: Policy, stop: threading.Event | None = None) -> None:
+    """Answer one request per connection until stop is set. One connection at a time."""
+    sock.settimeout(0.2)
+    while stop is None or not stop.is_set():
+        try:
+            conn, _ = sock.accept()
+        except TimeoutError:
+            continue
+        except OSError:
+            return
+        with conn:
+            try:
+                _handle(conn, policy)
+            except OSError:
+                pass  # a broken or slow connection gets no answer, which Core reads as deny
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 2:
+        print("usage: allowlist_engine.py POLICY.json unix:/path | tcp://127.0.0.1:PORT", file=sys.stderr)
+        return 2
+    try:
+        policy = Policy.load(args[0])
+        sock = listen(args[1])
+    except (OSError, ContractError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"example engine (not for production) on {args[1]}: {len(policy.pairs)} allowed pair(s), "
+          f"policy {policy.policy_version}", file=sys.stderr)
+    try:
+        with sock:
+            serve(sock, policy)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if args[1].startswith("unix:"):
+            try:
+                os.unlink(args[1][5:])
+            except OSError:
+                pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

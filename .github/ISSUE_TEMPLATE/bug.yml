@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in Core doesn't behave the way the README or docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem?** Don't file it here. Use "Report a vulnerability" on the Security tab (see SECURITY.md).
+        Please don't paste secrets, private data or internal host names.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected and what you got. Include the exit code if it's the CLI.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Smallest way to reproduce it
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Core version
+      description: Output of `syrebrum-core --version`
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Python version and operating system
+      placeholder: Python 3.13 on Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Was a FailStop engine configured?
+      options:
+        - "No"
+        - "Yes, the example engine"
+        - "Yes, my own engine"
+    validations:
+      required: true

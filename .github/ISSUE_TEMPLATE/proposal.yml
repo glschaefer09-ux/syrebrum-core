@@ -1,0 +1,48 @@
+name: Proposal
+description: A change to Core's behaviour, the FailStop protocol, receipts or an adapter. Agree the design here before writing code.
+labels: [proposal]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For questions and early ideas, use Discussions instead. A proposal is for a change you'd like to see built.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What can't you do today, or what goes wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: The change
+      description: What Core would do differently. Say which interface it touches.
+    validations:
+      required: true
+  - type: checkboxes
+    id: promises
+    attributes:
+      label: Core's promises
+      description: See GOVERNANCE.md. Tick what's true for this proposal.
+      options:
+        - label: No effect can run without a matching allow
+        - label: Every new failure case ends in a deny
+        - label: No new runtime dependency
+        - label: Nothing new leaves the machine by default
+        - label: A working FailStop v1 engine keeps working
+  - type: textarea
+    id: tests
+    attributes:
+      label: How it would be tested
+      description: Especially the deny paths.
+  - type: dropdown
+    id: who
+    attributes:
+      label: Would you build it?
+      options:
+        - "Yes"
+        - "Yes, with some guidance"
+        - "No, I'm proposing it for someone else"
+    validations:
+      required: true

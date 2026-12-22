@@ -16,3 +16,8 @@ security problems as described in [SECURITY.md](SECURITY.md).
 5. Never include secrets, customer data or internal host names.
 
 New source files need the two-line SPDX header used in existing files.
+
+Building something on top of Core instead of changing it? Start with
+[docs/EXTENDING.md](docs/EXTENDING.md). How decisions are made is in
+[GOVERNANCE.md](GOVERNANCE.md), and how we treat each other is in
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
