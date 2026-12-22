@@ -3,7 +3,7 @@
 """Command line: syrebrum-core <command>. Run with --help for details.
 
 Exit codes: 0 ok, 2 bad input or unusable database, 3 effect denied,
-4 verification failed.
+4 verification failed. `demo` exits 0 when every step ended as promised, else 4.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from . import demo as demo_cmd
 from . import inventory as inv
 from .contracts import ContractError, JobState, Task, parse_json_object
 from .failstop import EffectRequest, NoFailStop, SocketFailStop, check
@@ -73,8 +74,20 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("target")
     e.add_argument("--failstop")
 
+    d = sub.add_parser(
+        "demo", help="watch Core refuse, approve and refuse a real delete, with receipts",
+        description="Runs three real delete jobs through the normal worker, in a throwaway folder. With no "
+                    "policy engine the delete is refused. With the teaching engine running, the file on its "
+                    "list is deleted and the other one is refused. The engine listens on 127.0.0.1 only "
+                    "while the demo runs and isn't for production. The files go in your temp directory; --db and SYREBRUM_FAILSTOP are ignored.",
+        epilog="Exits 0 when every step ended as promised, 4 when one didn't.")
+    d.add_argument("--keep", action="store_true", help="keep the throwaway folder so you can check it yourself")
+    d.add_argument("--json", action="store_true", help="machine-readable output")
+
     a = p.parse_args(argv)
     try:
+        if a.cmd == "demo":
+            return demo_cmd.main(keep=a.keep, as_json=a.json)
         if a.cmd == "inventory":
             _out(inv.collect())
             return 0

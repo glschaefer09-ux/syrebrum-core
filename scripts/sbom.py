@@ -3,7 +3,7 @@
 """Write a CycloneDX 1.6 SBOM for the syrebrum-core package itself.
 
 Core has no runtime dependencies, so the SBOM lists one component. Run from
-the repository root: python scripts/sbom.py > docs/sbom/syrebrum-core-0.1.0.cdx.json
+the repository root: python scripts/sbom.py > docs/sbom/syrebrum-core-VERSION.cdx.json
 """
 import json
 import sys

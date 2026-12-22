@@ -53,6 +53,7 @@ jobs:
           code=$?
           set -e
           test "$code" -eq 3
+          /tmp/clean/bin/syrebrum-core demo  # a refusal, an approval and a refusal, from the installed package
       - name: Check the wheel license metadata
         run: |
           python - <<'PY'

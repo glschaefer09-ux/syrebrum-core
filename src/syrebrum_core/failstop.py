@@ -106,11 +106,14 @@ def deny(request: EffectRequest, reason: str) -> Decision:
     return Decision(Verdict.DENY, reason, request.request_hash)
 
 
+NO_ENGINE_REASON = "no FailStop engine is configured; effects are disabled"
+
+
 class NoFailStop:
     """Used when no FailStop engine is configured. Every effect is denied."""
 
     def decide(self, request: EffectRequest) -> Decision:
-        return deny(request, "no FailStop engine is configured; effects are disabled")
+        return deny(request, NO_ENGINE_REASON)
 
 
 _REPLY_FIELDS = {"v", "verdict", "reason", "request_hash", "policy_version", "approval_id"}
