@@ -4,8 +4,9 @@ v0.2.0 adds the `demo` command, a teaching engine and developer documents. The
 job runner, the FailStop protocol and the receipts are unchanged since v0.1.0,
 which has its own [review](REVIEW-v0.1.md).
 
-Everything below is about commit `d9f92f0`. Later commits before the release
-change documents only.
+The code was reviewed at commit `d9f92f0`. After it, one commit, `4bad633`,
+added two lines to `.github/dependabot.yml` to fix the Semgrep finding
+below. Every other later commit before the release changes documents only.
 
 ## Reviewers
 
@@ -15,17 +16,19 @@ wrote its first findings without seeing the other's; before its fifth round,
 GPT-6.2 Astra was given a summary of what had been fixed for Gemini. Both
 first said not to ship. The fixes went back to them, and on `d9f92f0`, the
 fifth round for GPT-6.2 Astra and the second for Gemini 4 Neon, both reported
-no open High or Medium finding. A third model,
-Gemini 4 Hydrogen, read an earlier commit once. Its two findings are fixed,
-and it wasn't asked to look again.
+no open High or Medium finding. A third model, Gemini 4 Hydrogen, read an
+earlier commit once. Its two findings are fixed, and it wasn't asked to look
+again.
 
 They read the engine, the demo, the README and the FailStop client.
 GPT-6.2 Astra also read the tests for the engine and the demo. In a last
 round both read the command line, docs/EXTENDING.md, the changelog, the CI
-workflow and this record, and reported no High or Medium finding there. Both
-made their final yes depend on a clean Semgrep result. GOVERNANCE.md and
-CODE_OF_CONDUCT.md weren't reviewed. None of them
-found a way to get an allow for a (tool, target) pair that isn't listed.
+workflow and an earlier version of this record, and reported no High or Medium finding there. Both
+made their final yes depend on a clean Semgrep result. They then read the
+Dependabot change in `4bad633` and had no High or Medium finding.
+GOVERNANCE.md and CODE_OF_CONDUCT.md weren't reviewed. None of the three
+models found a way to get an allow for a (tool, target) pair that isn't
+listed.
 
 ## Findings and fixes
 
@@ -49,17 +52,23 @@ policy file saved by some Windows tools gave a confusing error
 
 ## Scan results
 
-Run on 2026-12-22 (UTC) on commit `d9f92f0`.
+Run on 2026-12-22 (UTC) on commit `4bad633`.
 
 | Check | Tool | Result |
 |---|---|---|
-| Static analysis | Semgrep 1.186.0, the rule packs listed in the v0.1 review | **not run yet** |
+| Static analysis | Semgrep 1.186.0, the rule packs listed in the v0.1 review | 0 findings; 372 rules, 47 files. 8 files under `tests/` were not scanned, because Semgrep skips them by default |
 | Python security lint | Bandit 1.9.4 on `src` and `examples` | 0 findings |
 | Lint | Ruff 0.17.6 in CI (incl. flake8-bandit and bugbear rules) | 0 findings |
 | Secrets | Gitleaks 8.21.2 (files, and the git history of every branch) | 0 leaks |
 | Dependencies | pip-audit 2.10.1 | no known vulnerabilities; Core has no runtime dependencies |
 | Licensing | REUSE 6.3.0 | compliant |
 | CI workflow | zizmor 1.32.0, offline mode | 0 findings; 7 suggestions that only its pedantic mode shows (missing names and comments, no concurrency limit on `ci`) |
+
+Semgrep first ran on commit `f9546e3` and had one Medium finding
+(`dependabot-missing-cooldown`): the Dependabot settings for the build actions
+set no waiting period for new versions. They now wait seven days, which leaves
+time for a bad release to be caught. Security updates are not delayed. The
+result in the table is from the scan after that fix.
 
 ## Tests
 
