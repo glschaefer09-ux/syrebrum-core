@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added `syrebrum_core.providers.nebius.NebiusProvider`, an optional adapter
+  for open models hosted on Nebius Token Factory. It is off unless your code
+  constructs it with your own key, and it calls only the models you list
+  (OpenAI gpt-oss-120b and NVIDIA Nemotron 3 Super by default).
+
 ## 0.2.0
 
 - Added `syrebrum-core demo`: an agent asks to delete files in a throwaway

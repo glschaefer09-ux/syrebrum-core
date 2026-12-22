@@ -8,6 +8,7 @@ and none of them needs a change to Core itself.
 | Make Core do a new kind of work | an effect handler | `Worker.register()` |
 | Decide what Core is allowed to do | a FailStop engine | [FailStop protocol v1](SPEC.md) |
 | Use a different local model | a model adapter | see `src/syrebrum_core/providers/ollama.py` |
+| Use a hosted open model | `NebiusProvider`, with your own key | see `src/syrebrum_core/providers/nebius.py` |
 
 Anything you build against these interfaces is yours, under any license
 ([COMMERCIAL.md](../COMMERCIAL.md)). Naming rules are in
@@ -120,7 +121,7 @@ fully trust.
 
 ## 3. Model adapters
 
-Core's one adapter talks to a local Ollama server. It's the pattern to copy:
+Core's local adapter talks to an Ollama server. It's the pattern to copy:
 loopback only unless the user opts in, no proxy use, no redirects, a size cap
 on replies and a call budget. A new adapter that keeps those properties, with
 tests for each, is welcome. One that needs a new runtime dependency should
