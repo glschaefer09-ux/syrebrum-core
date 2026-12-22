@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import stat
 import sys
 import tempfile
 import threading
@@ -43,7 +44,8 @@ TOOL = "fs.delete"
 AGENT = "demo-agent"
 LISTED = "draft.txt"
 UNLISTED = "important.txt"
-FILES = {LISTED: "old draft - fine to delete\n", UNLISTED: "quarterly numbers - do not delete\n"}
+FILES = {LISTED: b"old draft - fine to delete\n", UNLISTED: b"quarterly numbers - do not delete\n"}
+UNCHANGED, GONE = "still there, unchanged", "gone"
 REPO_URL = "https://github.com/glschaefer09-ux/syrebrum-core"
 
 # (title, file to delete, the verdict and reason the step has to end with).
@@ -71,6 +73,18 @@ def _teaching_engine(policy_file: Path) -> Iterator[SocketFailStop]:
             thread.join(timeout=5)
 
 
+def _file_state(path: Path) -> str:
+    """What is on disk now, compared byte for byte with what the demo wrote."""
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            return "no longer a regular file"
+        return UNCHANGED if path.read_bytes() == FILES[path.name] else "still there, but changed"
+    except FileNotFoundError:
+        return GONE
+    except OSError:
+        return "unreadable"
+
+
 def _run_step(board: JobBoard, workdir: Path, number: int, client: FailStopClient) -> dict:
     title, name, verdict, reason = STEPS[number - 1]
     target = workdir / name
@@ -92,16 +106,11 @@ def _run_step(board: JobBoard, workdir: Path, number: int, client: FailStopClien
     receipts = [asdict(r) for r in board.receipts(job.id)]
     decided = next((r for r in receipts if "decision" in r["detail"]), None)
     decision = decided["detail"]["decision"] if decided else {}
-    if not target.exists():
-        file_state = "gone"
-    elif target.read_text(encoding="utf-8") == FILES[name]:
-        file_state = "still there, unchanged"
-    else:
-        file_state = "still there, but changed"
+    file_state = _file_state(target)
     if verdict == "allow":
-        acted = job.state is JobState.SUCCEEDED and ran == [str(target)] and file_state == "gone"
+        acted = job.state is JobState.SUCCEEDED and ran == [str(target)] and file_state == GONE
     else:
-        acted = job.state is JobState.DENIED and not ran and file_state == "still there, unchanged"
+        acted = job.state is JobState.DENIED and not ran and file_state == UNCHANGED
     as_promised = acted and (decision.get("verdict"), decision.get("reason")) == (verdict, reason)
     return {"step": number, "title": title, "agent": AGENT, "tool": TOOL, "target": str(target), "file": name,
             "job_id": job.id, "job_state": job.state.value, "verdict": decision.get("verdict"),
@@ -111,11 +120,11 @@ def _run_step(board: JobBoard, workdir: Path, number: int, client: FailStopClien
 
 
 def run_scenario(keep: bool = False) -> dict:
-    """Run the three steps and return everything the demo reports, read back from disk."""
+    """Run the three steps and return everything the demo reports."""
     workdir = Path(tempfile.mkdtemp(prefix="syrebrum-demo-"))  # owner-only (0700)
     try:
-        for name, text in FILES.items():
-            (workdir / name).write_text(text, encoding="utf-8")
+        for name, content in FILES.items():
+            (workdir / name).write_bytes(content)
         policy_file = workdir / "policy.json"
         policy = {"policy_version": "demo-1", "allow": [{"tool": TOOL, "target": str(workdir / LISTED)}]}
         policy_file.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")

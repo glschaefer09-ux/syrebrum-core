@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import ast
 import json
+import os
 import shutil
 import socket
 import sqlite3
@@ -70,7 +71,7 @@ def test_keep_leaves_the_real_files_policy_and_receipts(capsys):
     assert code == 0
     ws = Path(r["workspace"])
     assert not (ws / demo.LISTED).exists()
-    assert (ws / demo.UNLISTED).read_text(encoding="utf-8") == demo.FILES[demo.UNLISTED]
+    assert (ws / demo.UNLISTED).read_bytes() == demo.FILES[demo.UNLISTED]
     assert example_engine.Policy.load(ws / "policy.json").pairs == {(demo.TOOL, str(ws / demo.LISTED))}
     board = JobBoard(r["database"], readonly=True)
     try:
@@ -138,6 +139,22 @@ def test_an_engine_that_dies_before_step_3_does_not_pass(capsys, monkeypatch):
     code, r = _json(capsys)
     assert code == 4 and [s["as_promised"] for s in r["steps"]] == [True, True, False]
     assert r["steps"][2]["verdict"] == "deny" and r["steps"][2]["file_state"] == "still there, unchanged"
+
+
+def test_file_state_is_byte_exact_and_never_blocks(tmp_path):
+    path = tmp_path / demo.UNLISTED
+    assert demo._file_state(path) == demo.GONE
+    path.write_bytes(demo.FILES[demo.UNLISTED])
+    assert demo._file_state(path) == demo.UNCHANGED
+    path.write_bytes(demo.FILES[demo.UNLISTED].replace(b"\n", b"\r\n"))
+    assert demo._file_state(path) == "still there, but changed"
+    path.unlink()
+    path.mkdir()
+    assert demo._file_state(path) == "no longer a regular file"
+    if hasattr(os, "mkfifo"):
+        path.rmdir()
+        os.mkfifo(path)  # reading this would wait forever
+        assert demo._file_state(path) == "no longer a regular file"
 
 
 def test_a_folder_that_cannot_be_removed_is_reported(capsys, monkeypatch, _private_tmp):

@@ -212,6 +212,15 @@ def _address_of(sock: socket.socket, asked: str) -> str:
     return f"tcp://[{host}]:{port}" if ":" in host else f"tcp://{host}:{port}"
 
 
+def _in_private_folder(path: str) -> bool:
+    """True if only this user can create, rename or delete files next to path."""
+    try:
+        st = os.stat(os.path.dirname(path) or ".")
+    except OSError:
+        return False
+    return st.st_uid == os.getuid() and not st.st_mode & 0o022
+
+
 def _file_id(path: str) -> tuple[int, int] | None:
     try:
         st = os.lstat(path)
@@ -232,7 +241,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     socket_path = args[1][5:] if args[1].startswith("unix:") else None
-    created = _file_id(socket_path) if socket_path else None
+    # Clean up the socket file only where nobody else can swap it for their own.
+    created = _file_id(socket_path) if socket_path and _in_private_folder(socket_path) else None
     print(f"example engine (not for production) on {_address_of(sock, args[1])}: {len(policy.pairs)} allowed pair(s), "
           f"policy {policy.policy_version}", file=sys.stderr)
     try:
@@ -241,8 +251,10 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
-        # Remove our socket file, unless something else has taken its place since.
-        if socket_path and created and _file_id(socket_path) == created:
+        if socket_path and not created:
+            print(f"left {socket_path} in place because other users can write to its folder; delete it yourself",
+                  file=sys.stderr)
+        elif socket_path and _file_id(socket_path) == created:  # still ours, not a replacement
             try:
                 os.unlink(socket_path)
             except OSError:
