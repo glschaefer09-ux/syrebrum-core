@@ -10,15 +10,21 @@ change documents only.
 ## Reviewers
 
 Two AI models from different companies read the new code: OpenAI GPT-6.2 Astra
-and Google Gemini 4 Neon. **They read the source and did not run it.** They
-weren't shown each other's findings. Both first said not to ship. The fixes
-went back to them, five rounds for GPT-6.2 Astra and two for Gemini 4 Neon,
-and on `d9f92f0` both reported no open High or Medium finding. A third model,
+and Google Gemini 4 Neon. **They read the source and did not run it.** Each
+wrote its first findings without seeing the other's; before its fifth round,
+GPT-6.2 Astra was given a summary of what had been fixed for Gemini. Both
+first said not to ship. The fixes went back to them, and on `d9f92f0`, the
+fifth round for GPT-6.2 Astra and the second for Gemini 4 Neon, both reported
+no open High or Medium finding. A third model,
 Gemini 4 Hydrogen, read an earlier commit once. Its two findings are fixed,
 and it wasn't asked to look again.
 
 They read the engine, the demo, the README and the FailStop client.
-GPT-6.2 Astra also read the tests for the engine and the demo. None of them
+GPT-6.2 Astra also read the tests for the engine and the demo. In a last
+round both read the command line, docs/EXTENDING.md, the changelog, the CI
+workflow and this record, and reported no High or Medium finding there. Both
+made their final yes depend on a clean Semgrep result. GOVERNANCE.md and
+CODE_OF_CONDUCT.md weren't reviewed. None of them
 found a way to get an allow for a (tool, target) pair that isn't listed.
 
 ## Findings and fixes
@@ -30,7 +36,7 @@ found a way to get an allow for a (tool, target) pair that isn't listed.
 | Medium | A line could pass the size limit by part of one read, and a reply could go out after the deadline | Length checked after every read; no reply after the deadline | `test_oversized_line_gets_no_answer` (the deadline has no test of its own) |
 | Medium | On exit the engine could delete a socket file that something else had put in its place; a later message advised deleting a file that might not be the engine's | It never deletes a socket file and never advises it | `test_unix_socket_file_is_never_deleted_for_you` |
 | Medium | Changing the process umask wasn't safe with threads, and Windows ignores it | A lock around the change; `unix:` is refused on Windows | `test_unix_address_is_refused_where_the_file_would_not_be_private` (the lock has no test) |
-| Medium | A fix made during the review could crash or hang the demo if its file was replaced by a folder or a pipe | Only regular files are read, byte for byte | `test_file_state_is_byte_exact_and_never_blocks` |
+| Medium | A fix made during the review could crash or hang the demo if its file was replaced by a folder or a pipe | The file is checked first and read only if it is a regular file, then compared byte for byte. Another program running as you could still swap it between the two steps; the reviewer accepted that for a private throwaway folder | `test_file_state_is_byte_exact_and_never_blocks` |
 | Medium | The README's Python example failed in folders other users can write to, and submitted a different job than it registered | It uses an in-memory board and shows a denied write | run by hand |
 | Medium | `demo --keep` printed a `python` command that many systems don't have | It prints the Python that has Core installed | `test_keep_prints_commands_that_work_here` |
 | Medium | The demo's text promised more about the network and the disk than it controls | Text narrowed | `test_demo_only_talks_to_loopback` |
