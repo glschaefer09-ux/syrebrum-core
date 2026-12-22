@@ -79,8 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Runs three real delete jobs through the normal worker, in a throwaway folder. With no "
                     "policy engine the delete is refused. With the teaching engine running, the file on its "
                     "list is deleted and the other one is refused. The engine listens on 127.0.0.1 only "
-                    "while the demo runs and isn't for production. Nothing leaves your machine; nothing is "
-                    "written outside the throwaway folder; --db and SYREBRUM_FAILSTOP are ignored.",
+                    "while the demo runs and isn't for production. The files go in your temp directory; --db and SYREBRUM_FAILSTOP are ignored.",
         epilog="Exits 0 when every step ended as promised, 4 when one didn't.")
     d.add_argument("--keep", action="store_true", help="keep the throwaway folder so you can check it yourself")
     d.add_argument("--json", action="store_true", help="machine-readable output")

@@ -27,7 +27,7 @@ Status: v0.2.0. Apache-2.0. Maintained by
 | Core never falls back to the example engine: only `demo` uses it | `test_nothing_but_the_demo_uses_the_example_engine` |
 | The inventory is read-only, runs no programs, makes no network calls and replaces the host name with a pseudonymous hash | `test_inventory_runs_no_programs_and_no_network` |
 
-294 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs
+306 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs
 Linux on 3.10 to 3.14 and Windows and macOS on 3.13.
 
 ## Install
@@ -71,8 +71,9 @@ The demo exits 0 when every step ended as shown and 4 when one didn't.
 
 `syrebrum-core demo --keep` keeps the files, the policy and the receipts, and
 prints the commands to run the same engine yourself. `--json` gives
-machine-readable output. Nothing leaves your machine, nothing is written
-outside the throwaway folder, and `--db` and `SYREBRUM_FAILSTOP` are ignored.
+machine-readable output. The only connection the demo makes is to 127.0.0.1,
+its files go in a throwaway folder in your temp directory, and `--db` and
+`SYREBRUM_FAILSTOP` are ignored.
 
 ## Use
 
@@ -103,15 +104,18 @@ from syrebrum_core.contracts import Task
 from syrebrum_core.worker import Worker
 
 board = JobBoard("jobs.db")
-board.submit(Task("core.echo", {"hello": "world"}, idempotency_key="first"))
+board.submit(Task("files.write", {"target": "out.txt", "args": {"text": "hello"}}))
 
-w = Worker(board, "my-worker")          # no FailStop => effects disabled
 def my_writer(target: str, args: dict) -> dict:   # gets exactly what FailStop approved
-    ...
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(args["text"])
     return {"written": target}
 
+w = Worker(board, "my-worker")          # no FailStop engine => effects disabled
 w.register("files.write", my_writer, effect=True, tool="fs.write")
-w.run()
+job = w.run_once()
+print(job.state.value, job.result["reason"])
+# denied no FailStop engine is configured; effects are disabled
 ```
 
 ## Documents

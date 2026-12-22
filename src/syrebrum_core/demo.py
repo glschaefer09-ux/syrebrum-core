@@ -11,15 +11,17 @@ lets the ordinary worker run them:
      list: approved, the file is gone;
   3. delete important.txt, which isn't on the list: refused, the file survives.
 
-Everything shown is read back from the database. The engine is
-example_engine.py, a teaching example that isn't for production. It listens on
-127.0.0.1 only while steps 2 and 3 run. Nothing leaves the machine, nothing is
-written outside the throwaway folder, and SYREBRUM_FAILSTOP is never read.
+Verdicts, reasons and receipts are read back from the database; whether a file
+is still there is read from the disk. The engine is example_engine.py, a
+teaching example that isn't for production. It listens on 127.0.0.1 only while
+steps 2 and 3 run, and that is the only connection the demo makes. Its files go
+in a throwaway folder in your temp directory. SYREBRUM_FAILSTOP is never read.
 """
 from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import threading
 from collections.abc import Iterator
@@ -28,8 +30,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .contracts import JobState, Task
-from .example_engine import Policy, listen, serve
-from .failstop import FailStopClient, NoFailStop, SocketFailStop
+from .example_engine import LISTED_REASON, UNLISTED_REASON, Policy, listen, serve
+from .failstop import NO_ENGINE_REASON, FailStopClient, NoFailStop, SocketFailStop
 from .jobs import JobBoard
 from .worker import Worker
 
@@ -44,11 +46,13 @@ UNLISTED = "important.txt"
 FILES = {LISTED: "old draft - fine to delete\n", UNLISTED: "quarterly numbers - do not delete\n"}
 REPO_URL = "https://github.com/glschaefer09-ux/syrebrum-core"
 
-# (title, file to delete, is the engine running, should it be allowed)
+# (title, file to delete, the verdict and reason the step has to end with).
+# The reason matters: Core also denies when an engine crashes or stays silent,
+# and that must not pass for a real answer from the engine.
 STEPS = (
-    ("No policy engine", LISTED, False, False),
-    ("Engine running, file on its list", LISTED, True, True),
-    ("Engine running, file not on its list", UNLISTED, True, False),
+    ("No policy engine", LISTED, "deny", NO_ENGINE_REASON),
+    ("Engine running, file on its list", LISTED, "allow", LISTED_REASON),
+    ("Engine running, file not on its list", UNLISTED, "deny", UNLISTED_REASON),
 )
 
 
@@ -68,7 +72,7 @@ def _teaching_engine(policy_file: Path) -> Iterator[SocketFailStop]:
 
 
 def _run_step(board: JobBoard, workdir: Path, number: int, client: FailStopClient) -> dict:
-    title, name, _, should_allow = STEPS[number - 1]
+    title, name, verdict, reason = STEPS[number - 1]
     target = workdir / name
     ran: list[str] = []
 
@@ -88,16 +92,21 @@ def _run_step(board: JobBoard, workdir: Path, number: int, client: FailStopClien
     receipts = [asdict(r) for r in board.receipts(job.id)]
     decided = next((r for r in receipts if "decision" in r["detail"]), None)
     decision = decided["detail"]["decision"] if decided else {}
-    exists = target.is_file() and target.read_text(encoding="utf-8") == FILES[name]
-    if should_allow:
-        as_promised = (job.state is JobState.SUCCEEDED and decision.get("verdict") == "allow"
-                       and ran == [str(target)] and not target.exists())
+    if not target.exists():
+        file_state = "gone"
+    elif target.read_text(encoding="utf-8") == FILES[name]:
+        file_state = "still there, unchanged"
     else:
-        as_promised = job.state is JobState.DENIED and decision.get("verdict") == "deny" and not ran and exists
+        file_state = "still there, but changed"
+    if verdict == "allow":
+        acted = job.state is JobState.SUCCEEDED and ran == [str(target)] and file_state == "gone"
+    else:
+        acted = job.state is JobState.DENIED and not ran and file_state == "still there, unchanged"
+    as_promised = acted and (decision.get("verdict"), decision.get("reason")) == (verdict, reason)
     return {"step": number, "title": title, "agent": AGENT, "tool": TOOL, "target": str(target), "file": name,
             "job_id": job.id, "job_state": job.state.value, "verdict": decision.get("verdict"),
             "reason": decision.get("reason"), "policy_version": decision.get("policy_version"),
-            "effect_ran": bool(ran), "file_intact": exists, "as_promised": as_promised,
+            "effect_ran": bool(ran), "file_state": file_state, "as_promised": as_promised,
             "decision_receipt": decided, "receipts": receipts}
 
 
@@ -131,6 +140,8 @@ def run_scenario(keep: bool = False) -> dict:
     finally:
         if not keep:
             shutil.rmtree(workdir, ignore_errors=True)
+            if workdir.exists():  # e.g. a virus scanner still has a file open on Windows
+                print(f"note: couldn't remove {workdir}; you can delete it", file=sys.stderr)
 
 
 def _human(r: dict) -> str:
@@ -143,7 +154,7 @@ def _human(r: dict) -> str:
             f"{s['step']}. {s['title']}",
             f"   {s['agent']} asks: {s['tool']} {s['file']}",
             f"   {word}: {s['reason']}",
-            f"   {s['file']} is {'still there, unchanged' if s['file_intact'] else 'gone'}. "
+            f"   {s['file']} is {s['file_state']}. "
             f"The delete handler {'ran' if s['effect_ran'] else 'never ran'}.",
             f"   receipt {rc.get('seq')} {rc.get('event')} {rc.get('hash')}",
         ]

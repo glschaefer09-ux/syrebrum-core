@@ -3,10 +3,12 @@
 """The example engine must stay a correct v1 engine: the demo runs it and the
 extension guide points developers at it."""
 import json
+import os
 import runpy
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -14,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from syrebrum_core import example_engine as engine
-from syrebrum_core.contracts import ContractError, JobState, Task, Verdict
+from syrebrum_core.contracts import MAX_DEPTH, ContractError, JobState, Task, Verdict
 from syrebrum_core.failstop import EffectRequest, SocketFailStop, check
 from syrebrum_core.jobs import JobBoard
 from syrebrum_core.worker import Worker
@@ -117,7 +119,8 @@ def test_bad_policy_is_rejected(bad):
         engine.Policy.from_dict(bad)
 
 
-@pytest.mark.parametrize("addr", ["tcp://0.0.0.0:0", "tcp://192.0.2.1:9", "tcp://example.com:9", "http://127.0.0.1:9", "unix:"])
+@pytest.mark.parametrize("addr", ["tcp://0.0.0.0:0", "tcp://192.0.2.1:9", "tcp://example.com:9", "http://127.0.0.1:9", "unix:",
+                                  "unix:/tmp/a b"])
 def test_engine_listens_only_locally(addr):
     with pytest.raises(ContractError):
         engine.listen(addr)
@@ -175,12 +178,70 @@ def test_port_in_use_is_a_clear_error(tmp_path, capsys):
     assert capsys.readouterr().err.startswith("error: ")
 
 
+@pytest.mark.parametrize("args", [
+    {"text": "\u00e9" * 30_000},  # 60 KB of UTF-8, 180 KB on the wire
+    {"text": "\U0001f600" * 16_000}, {"list": [1] * 32_000},
+])
+def test_the_largest_args_core_accepts_get_an_answer(running, args):
+    assert check(SocketFailStop(running), req(args=args)).verdict is Verdict.ALLOW
+
+
+def test_the_deepest_args_core_accepts_get_an_answer(running):
+    args = {}
+    for _ in range(MAX_DEPTH - 1):
+        args = {"a": args}
+    assert check(SocketFailStop(running), req(args=args)).verdict is Verdict.ALLOW
+    with pytest.raises(ContractError):
+        req(args={"a": args})  # one deeper and Core itself refuses, so this is the limit
+
+
+@pytest.mark.parametrize("ending", [b"\n", b""])
+def test_oversized_line_gets_no_answer(running, monkeypatch, ending):
+    raw = line(req(args={"text": "x" * 5000}))
+    monkeypatch.setattr(engine, "MAX_REQUEST_BYTES", len(raw) - 1)
+    host, port = running[6:].rsplit(":", 1)
+    with socket.create_connection((host, int(port)), timeout=5) as s:
+        s.sendall(raw + ending)
+        try:
+            assert s.recv(1) == b""
+        except ConnectionResetError:
+            pass  # closed with unread data: also no answer
+
+
+def test_free_port_is_printed(tmp_path, capsys, monkeypatch):
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps(POLICY), encoding="utf-8")
+    ports = []
+    monkeypatch.setattr(engine, "serve", lambda sock, policy: ports.append(sock.getsockname()[1]))
+    assert engine.main([str(policy), "tcp://127.0.0.1:0"]) == 0
+    assert ports[0] != 0 and f"tcp://127.0.0.1:{ports[0]}:" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not hasattr(socket, "AF_UNIX") or os.name != "posix", reason="needs Unix sockets")
+@pytest.mark.parametrize("replaced", [False, True])
+def test_unix_socket_is_removed_only_if_it_is_still_ours(monkeypatch, replaced):
+    with tempfile.TemporaryDirectory(dir="/tmp") as d:  # noqa: S108 - socket paths must be short
+        policy, path = Path(d) / "p.json", Path(d) / "s"
+        policy.write_text(json.dumps(POLICY), encoding="utf-8")
+
+        def serve(sock, policy):
+            if replaced:
+                other = Path(d) / "other"
+                other.write_text("someone else's", encoding="utf-8")
+                other.replace(path)
+        monkeypatch.setattr(engine, "serve", serve)
+        assert engine.main([str(policy), f"unix:{path}"]) == 0
+        assert path.exists() is replaced
+
+
 def test_default_timeout_is_shorter_than_cores():
     assert engine.CONNECTION_TIMEOUT_S < SocketFailStop("tcp://127.0.0.1:9").timeout_s
 
 
 def test_runs_as_a_module_for_people_who_only_installed_the_package():
-    r = subprocess.run([sys.executable, "-m", "syrebrum_core.example_engine"], capture_output=True, text=True, timeout=30)
+    env = {**os.environ, "PYTHONPATH": str(Path(engine.__file__).parents[1])}  # find this package, installed or not
+    r = subprocess.run([sys.executable, "-m", "syrebrum_core.example_engine"], env=env, capture_output=True, text=True,
+                       timeout=30)
     assert r.returncode == 2 and "usage: python -m syrebrum_core.example_engine" in r.stderr
 
 

@@ -49,8 +49,9 @@ def test_demo_json_has_real_verdicts_and_a_real_receipt_chain(capsys):
     assert code == r["exit_code"] == 0
     refused, approved, unlisted = r["steps"]
     assert refused["target"] == approved["target"] != unlisted["target"]  # same request, only the engine changed
-    assert [(s["verdict"], s["job_state"], s["effect_ran"], s["file_intact"]) for s in r["steps"]] == [
-        ("deny", "denied", False, True), ("allow", "succeeded", True, False), ("deny", "denied", False, True)]
+    kept = "still there, unchanged"
+    assert [(s["verdict"], s["job_state"], s["effect_ran"], s["file_state"]) for s in r["steps"]] == [
+        ("deny", "denied", False, kept), ("allow", "succeeded", True, "gone"), ("deny", "denied", False, kept)]
     assert approved["policy_version"] == "demo-1" and r["policy"]["allow"] == [
         {"tool": "fs.delete", "target": approved["target"]}]
     assert [x["event"] for x in approved["receipts"]] == ["submitted", "leased", "effect_authorized", "succeeded"]
@@ -120,13 +121,31 @@ def test_demo_ignores_a_configured_engine_and_db(capsys, monkeypatch, _private_t
     assert not (_private_tmp / "home").exists() and not (_private_tmp / "other.db").exists()
 
 
-@pytest.mark.parametrize("verdict", ["allow", "deny"])
-def test_demo_reports_an_engine_that_misbehaves(capsys, monkeypatch, verdict):
+@pytest.mark.parametrize("stuck", [("allow", example_engine.LISTED_REASON), ("deny", example_engine.UNLISTED_REASON)])
+def test_demo_reports_an_engine_that_misbehaves(capsys, monkeypatch, stuck):
     """An engine that says the same thing to everything makes the demo fail, so a pass means something."""
-    monkeypatch.setattr(example_engine.Policy, "verdict", lambda self, request: (verdict, "stuck"))
+    monkeypatch.setattr(example_engine.Policy, "verdict", lambda self, request: stuck)
     assert cli.main(["demo"]) == 4
     out = capsys.readouterr().out
     assert out.count("THIS IS NOT WHAT SHOULD HAVE HAPPENED") == 1 and "Please report this" in out
+
+
+def test_an_engine_that_dies_before_step_3_does_not_pass(capsys, monkeypatch):
+    """Core denies when the engine goes quiet. That is right, but it isn't the refusal the demo promises."""
+    real = example_engine.answer
+    monkeypatch.setattr(example_engine, "answer",
+                        lambda line, policy: None if demo.UNLISTED.encode() in line else real(line, policy))
+    code, r = _json(capsys)
+    assert code == 4 and [s["as_promised"] for s in r["steps"]] == [True, True, False]
+    assert r["steps"][2]["verdict"] == "deny" and r["steps"][2]["file_state"] == "still there, unchanged"
+
+
+def test_a_folder_that_cannot_be_removed_is_reported(capsys, monkeypatch, _private_tmp):
+    monkeypatch.setattr(demo.shutil, "rmtree", lambda *a, **k: None)
+    assert cli.main(["demo", "--json"]) == 0
+    out, err = capsys.readouterr()
+    json.loads(out)  # stdout stays clean JSON
+    assert str(next(_private_tmp.iterdir())) in err
 
 
 def test_demo_help_explains_the_exit_codes(capsys):

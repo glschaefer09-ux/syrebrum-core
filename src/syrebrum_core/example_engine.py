@@ -43,11 +43,20 @@ import time
 from pathlib import Path
 
 from . import PROTOCOL_VERSION
-from .contracts import ContractError, check_id, is_unicode_text, parse_json_object
+from .contracts import (
+    MAX_DEPTH,
+    ContractError,
+    check_id,
+    is_unicode_text,
+    parse_json_object,
+)
 from .failstop import EffectRequest
 
-MAX_REQUEST_BYTES = 128 * 1024  # args may be 64 KiB; JSON escaping can roughly double that
+MAX_REQUEST_BYTES = 256 * 1024  # args may be 64 KiB of UTF-8; Core sends ASCII with \uXXXX escapes, up to 3x that
+MAX_REQUEST_DEPTH = MAX_DEPTH + 2  # the message and request objects wrap args
 CONNECTION_TIMEOUT_S = 2.0  # under Core's 5 s, so one stalled client can't use up the next one's wait
+LISTED_REASON = "listed in the example allowlist"
+UNLISTED_REASON = "not listed in the example allowlist"
 _MESSAGE_FIELDS = {"v", "type", "request", "request_hash"}
 _REQUEST_FIELDS = {"principal", "tool", "target", "args", "idempotency_key", "tenant", "expires_at"}
 
@@ -87,8 +96,8 @@ class Policy:
 
     def verdict(self, request: EffectRequest) -> tuple[str, str]:
         if (request.tool, request.target) in self.pairs:
-            return "allow", "listed in the example allowlist"
-        return "deny", "not listed in the example allowlist"
+            return "allow", LISTED_REASON
+        return "deny", UNLISTED_REASON
 
 
 def answer(line: bytes, policy: Policy) -> bytes | None:
@@ -98,7 +107,7 @@ def answer(line: bytes, policy: Policy) -> bytes | None:
     when the request can't be trusted.
     """
     try:
-        msg = parse_json_object(line.decode("utf-8"))
+        msg = parse_json_object(line.decode("utf-8"), MAX_REQUEST_DEPTH)
         if set(msg) != _MESSAGE_FIELDS or msg["v"] != PROTOCOL_VERSION or msg["type"] != "decide":
             return None
         fields = msg["request"]
@@ -120,6 +129,8 @@ def answer(line: bytes, policy: Policy) -> bytes | None:
 
 def listen(address: str) -> socket.socket:
     """Open a listening socket on a local address only: unix:/path or tcp://LOOPBACK:PORT."""
+    if any(ord(c) < 33 or ord(c) == 127 for c in address):
+        raise ContractError("address can't contain spaces or control characters")  # Core's client refuses them too
     if address.startswith("unix:") and hasattr(socket, "AF_UNIX"):
         path = address[5:]
         if not path or os.path.lexists(path):
@@ -160,16 +171,19 @@ def _handle(conn: socket.socket, policy: Policy) -> None:
     buf = b""
     while b"\n" not in buf:
         left = deadline - time.monotonic()
-        if left <= 0 or len(buf) > MAX_REQUEST_BYTES:
+        if left <= 0:
             return
         conn.settimeout(left)
         chunk = conn.recv(4096)
         if not chunk:
             return
         buf += chunk
+        if len(buf.split(b"\n", 1)[0]) > MAX_REQUEST_BYTES:
+            return
     reply = answer(buf.split(b"\n", 1)[0], policy)
-    if reply is not None:
-        conn.settimeout(max(0.1, deadline - time.monotonic()))
+    left = deadline - time.monotonic()
+    if reply is not None and left > 0:
+        conn.settimeout(left)
         conn.sendall(reply)
 
 
@@ -190,6 +204,22 @@ def serve(sock: socket.socket, policy: Policy, stop: threading.Event | None = No
                 pass  # a broken or slow connection gets no answer, which Core reads as deny
 
 
+def _address_of(sock: socket.socket, asked: str) -> str:
+    """The address to give Core. Differs from what was asked for when the port was 0 (pick a free one)."""
+    if not asked.startswith("tcp://"):
+        return asked
+    host, port = sock.getsockname()[:2]
+    return f"tcp://[{host}]:{port}" if ":" in host else f"tcp://{host}:{port}"
+
+
+def _file_id(path: str) -> tuple[int, int] | None:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    return st.st_dev, st.st_ino
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 2:
@@ -201,7 +231,9 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ContractError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    print(f"example engine (not for production) on {args[1]}: {len(policy.pairs)} allowed pair(s), "
+    socket_path = args[1][5:] if args[1].startswith("unix:") else None
+    created = _file_id(socket_path) if socket_path else None
+    print(f"example engine (not for production) on {_address_of(sock, args[1])}: {len(policy.pairs)} allowed pair(s), "
           f"policy {policy.policy_version}", file=sys.stderr)
     try:
         with sock:
@@ -209,9 +241,10 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
-        if args[1].startswith("unix:"):
+        # Remove our socket file, unless something else has taken its place since.
+        if socket_path and created and _file_id(socket_path) == created:
             try:
-                os.unlink(args[1][5:])
+                os.unlink(socket_path)
             except OSError:
                 pass
     return 0
