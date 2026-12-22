@@ -79,7 +79,11 @@ class Policy:
 
     @classmethod
     def load(cls, path: str | Path) -> Policy:
-        return cls.from_dict(parse_json_object(Path(path).read_text(encoding="utf-8")))
+        try:
+            text = Path(path).read_text(encoding="utf-8-sig")  # Windows editors may add a byte-order mark
+        except UnicodeDecodeError:
+            raise ContractError("policy file must be saved as UTF-8") from None
+        return cls.from_dict(parse_json_object(text))
 
     def verdict(self, request: EffectRequest) -> tuple[str, str]:
         if (request.tool, request.target) in self.pairs:

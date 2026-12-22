@@ -158,6 +158,15 @@ def test_engine_can_restart_on_the_same_port():
         sock.close()
 
 
+def test_policy_saved_by_windows_tools(tmp_path, capsys):
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps(POLICY), encoding="utf-8-sig")  # Notepad's "UTF-8 with BOM"
+    assert engine.Policy.load(policy).pairs == {("fs.write", "/srv/demo/out.txt")}
+    policy.write_text(json.dumps(POLICY), encoding="utf-16")  # `echo ... > policy.json` in Windows PowerShell
+    assert engine.main([str(policy), "tcp://127.0.0.1:0"]) == 2
+    assert capsys.readouterr().err == "error: policy file must be saved as UTF-8\n"
+
+
 def test_port_in_use_is_a_clear_error(tmp_path, capsys):
     policy = tmp_path / "policy.json"
     policy.write_text(json.dumps(POLICY), encoding="utf-8")

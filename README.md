@@ -27,7 +27,7 @@ Status: v0.2.0. Apache-2.0. Maintained by
 | Core never falls back to the example engine: only `demo` uses it | `test_nothing_but_the_demo_uses_the_example_engine` |
 | The inventory is read-only, runs no programs, makes no network calls and replaces the host name with a pseudonymous hash | `test_inventory_runs_no_programs_and_no_network` |
 
-293 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs
+294 tests, offline (they use loopback sockets), Python 3.10 to 3.14. CI runs
 Linux on 3.10 to 3.14 and Windows and macOS on 3.13.
 
 ## Install
