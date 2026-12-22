@@ -218,31 +218,17 @@ def test_free_port_is_printed(tmp_path, capsys, monkeypatch):
 
 
 @pytest.mark.skipif(not hasattr(socket, "AF_UNIX") or os.name != "posix", reason="needs Unix sockets")
-@pytest.mark.parametrize("replaced", [False, True])
-def test_unix_socket_is_removed_only_if_it_is_still_ours(monkeypatch, replaced):
+def test_unix_socket_file_is_never_deleted_for_you(monkeypatch, capsys):
     with tempfile.TemporaryDirectory(dir="/tmp") as d:  # noqa: S108 - socket paths must be short
         policy, path = Path(d) / "p.json", Path(d) / "s"
         policy.write_text(json.dumps(POLICY), encoding="utf-8")
-
-        def serve(sock, policy):
-            if replaced:
-                other = Path(d) / "other"
-                other.write_text("someone else's", encoding="utf-8")
-                other.replace(path)
-        monkeypatch.setattr(engine, "serve", serve)
-        assert engine.main([str(policy), f"unix:{path}"]) == 0
-        assert path.exists() is replaced
-
-
-@pytest.mark.skipif(not hasattr(socket, "AF_UNIX") or os.name != "posix", reason="needs Unix sockets")
-def test_unix_socket_in_a_shared_folder_is_left_for_you_to_delete(monkeypatch, capsys):
-    with tempfile.TemporaryDirectory(dir="/tmp") as d:  # noqa: S108 - socket paths must be short
-        policy, path = Path(d) / "p.json", Path(d) / "s"
-        policy.write_text(json.dumps(POLICY), encoding="utf-8")
-        os.chmod(d, 0o777)  # noqa: S103 - the case under test
         monkeypatch.setattr(engine, "serve", lambda sock, policy: None)
         assert engine.main([str(policy), f"unix:{path}"]) == 0
-        assert path.exists() and "delete it yourself" in capsys.readouterr().err
+        assert path.exists() and f"Delete {path}" in capsys.readouterr().err
+        assert engine.main([str(policy), f"unix:{path}"]) == 2  # and never reused silently
+        assert "already exists" in capsys.readouterr().err
+        path.unlink()
+        assert engine.main([str(policy), f"unix:{path}"]) == 0
 
 
 def test_default_timeout_is_shorter_than_cores():

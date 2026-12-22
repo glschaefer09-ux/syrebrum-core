@@ -133,8 +133,10 @@ def listen(address: str) -> socket.socket:
         raise ContractError("address can't contain spaces or control characters")  # Core's client refuses them too
     if address.startswith("unix:") and hasattr(socket, "AF_UNIX"):
         path = address[5:]
-        if not path or os.path.lexists(path):
-            raise ContractError("unix: address needs a socket path that doesn't exist yet")
+        if not path:
+            raise ContractError("unix: address needs a socket path")
+        if os.path.lexists(path):
+            raise ContractError(f"{path} already exists; if no engine is using it, delete it and try again")
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         old = os.umask(0o177)  # the socket is created owner-only
         try:
@@ -212,23 +214,6 @@ def _address_of(sock: socket.socket, asked: str) -> str:
     return f"tcp://[{host}]:{port}" if ":" in host else f"tcp://{host}:{port}"
 
 
-def _in_private_folder(path: str) -> bool:
-    """True if only this user can create, rename or delete files next to path."""
-    try:
-        st = os.stat(os.path.dirname(path) or ".")
-    except OSError:
-        return False
-    return st.st_uid == os.getuid() and not st.st_mode & 0o022
-
-
-def _file_id(path: str) -> tuple[int, int] | None:
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return None
-    return st.st_dev, st.st_ino
-
-
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 2:
@@ -241,8 +226,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     socket_path = args[1][5:] if args[1].startswith("unix:") else None
-    # Clean up the socket file only where nobody else can swap it for their own.
-    created = _file_id(socket_path) if socket_path and _in_private_folder(socket_path) else None
     print(f"example engine (not for production) on {_address_of(sock, args[1])}: {len(policy.pairs)} allowed pair(s), "
           f"policy {policy.policy_version}", file=sys.stderr)
     try:
@@ -250,15 +233,8 @@ def main(argv: list[str] | None = None) -> int:
             serve(sock, policy)
     except KeyboardInterrupt:
         pass
-    finally:
-        if socket_path and not created:
-            print(f"left {socket_path} in place because other users can write to its folder; delete it yourself",
-                  file=sys.stderr)
-        elif socket_path and _file_id(socket_path) == created:  # still ours, not a replacement
-            try:
-                os.unlink(socket_path)
-            except OSError:
-                pass
+    if socket_path:  # never deleted for you: by now the name could belong to something else
+        print(f"stopped. Delete {socket_path} before you use that path again", file=sys.stderr)
     return 0
 
 
