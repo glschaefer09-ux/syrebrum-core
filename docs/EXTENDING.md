@@ -16,16 +16,18 @@ the FailStop protocol v1" are fine when true.
 
 ## Ten-minute tour: see an allow happen
 
-Out of the box every effect is denied, because Core ships no policy engine.
-The repository includes a small **teaching** engine so you can watch the
-allow path work. It isn't a reference engine and isn't for production; its
-docstring lists what it leaves out.
+Out of the box every effect is denied, because no policy engine is running.
+The package includes a small **teaching** engine so you can watch the allow
+path work. It isn't a reference engine and isn't for production; its docstring
+lists what it leaves out.
 
 ```
-git clone https://github.com/glschaefer09-ux/syrebrum-core
-cd syrebrum-core
-pip install -e .
+pip install syrebrum-core
+syrebrum-core demo
 ```
+
+That shows a refusal, an approval and another refusal in one go. To run the
+engine yourself, carry on.
 
 Write a policy file, `policy.json`:
 
@@ -37,7 +39,7 @@ Write a policy file, `policy.json`:
 Start the engine in one terminal:
 
 ```
-python examples/allowlist_engine.py policy.json tcp://127.0.0.1:8765
+python -m syrebrum_core.example_engine policy.json tcp://127.0.0.1:8765
 ```
 
 Ask it from another:
@@ -104,7 +106,7 @@ version of what an engine must do:
 Core treats every doubt as a deny, so when your engine isn't sure, the safe
 moves are to answer `deny` or to close the connection.
 
-[`examples/allowlist_engine.py`](../examples/allowlist_engine.py) does these
+[`example_engine.py`](../src/syrebrum_core/example_engine.py) does these
 five steps in about 150 lines, and
 [`tests/test_example_engine.py`](../tests/test_example_engine.py) shows how to
 test an engine against Core's real client. Things a real engine needs that the

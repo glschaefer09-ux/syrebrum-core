@@ -1,25 +1,23 @@
 # SPDX-FileCopyrightText: 2026 CCD Enterprise & Development LLC
 # SPDX-License-Identifier: Apache-2.0
-"""The example engine in examples/ must stay a correct v1 engine: the
+"""The example engine must stay a correct v1 engine: the demo runs it and the
 extension guide points developers at it."""
-import importlib.util
 import json
+import runpy
 import socket
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 
 import pytest
 
+from syrebrum_core import example_engine as engine
 from syrebrum_core.contracts import ContractError, JobState, Task, Verdict
 from syrebrum_core.failstop import EffectRequest, SocketFailStop, check
 from syrebrum_core.jobs import JobBoard
 from syrebrum_core.worker import Worker
-
-_spec = importlib.util.spec_from_file_location(
-    "allowlist_engine", Path(__file__).resolve().parents[1] / "examples" / "allowlist_engine.py")
-engine = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(engine)
 
 POLICY = {"policy_version": "demo-1", "allow": [{"tool": "fs.write", "target": "/srv/demo/out.txt"}]}
 
@@ -144,3 +142,39 @@ def test_worker_runs_only_the_listed_effect(running):
     assert first.state is JobState.SUCCEEDED and second.state is JobState.DENIED
     assert ran == ["/srv/demo/out.txt"]
     assert board.verify()[0]
+
+
+def test_engine_can_restart_on_the_same_port():
+    """Stopping the engine and starting it again is part of the tour in docs/EXTENDING.md."""
+    policy, address = engine.Policy.from_dict(POLICY), "tcp://127.0.0.1:0"
+    for _ in range(3):
+        sock, stop = engine.listen(address), threading.Event()
+        address = f"tcp://127.0.0.1:{sock.getsockname()[1]}"
+        t = threading.Thread(target=engine.serve, args=(sock, policy, stop), daemon=True)
+        t.start()
+        assert check(SocketFailStop(address), req()).verdict is Verdict.ALLOW
+        stop.set()
+        t.join(timeout=5)
+        sock.close()
+
+
+def test_port_in_use_is_a_clear_error(tmp_path, capsys):
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps(POLICY), encoding="utf-8")
+    with engine.listen("tcp://127.0.0.1:0") as sock:
+        assert engine.main([str(policy), f"tcp://127.0.0.1:{sock.getsockname()[1]}"]) == 2
+    assert capsys.readouterr().err.startswith("error: ")
+
+
+def test_default_timeout_is_shorter_than_cores():
+    assert engine.CONNECTION_TIMEOUT_S < SocketFailStop("tcp://127.0.0.1:9").timeout_s
+
+
+def test_runs_as_a_module_for_people_who_only_installed_the_package():
+    r = subprocess.run([sys.executable, "-m", "syrebrum_core.example_engine"], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 2 and "usage: python -m syrebrum_core.example_engine" in r.stderr
+
+
+def test_the_script_in_examples_is_the_same_engine():
+    script = runpy.run_path(str(Path(__file__).resolve().parents[1] / "examples" / "allowlist_engine.py"))
+    assert script["main"] is engine.main

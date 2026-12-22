@@ -1,4 +1,4 @@
-# Threat model (v0.1)
+# Threat model (v0.2)
 
 ## Assets
 The machine Core runs on, the job database and its receipts, and anything an
@@ -28,7 +28,7 @@ effect handler could change.
 | Proxy settings sending prompts off the machine | The Ollama adapter ignores proxy environment variables, pins `localhost` to 127.0.0.1 and requires a real `True` to allow a remote host |
 | Other users reading the job database | The database file is created owner-only (0600) on Linux/macOS; symlinks and other users' files are refused |
 
-## Not defended (out of scope for v0.1)
+## Not defended (out of scope for v0.2)
 
 - **Someone who already controls your user account or root.** They can
   rewrite the database and recompute the chain. Keep the head hash somewhere
@@ -38,7 +38,8 @@ effect handler could change.
   handler's own code must be safe, and should be idempotent, because a job
   that fails after an allow may be retried (with a new request and a new
   decision).
-- **The policy engine's correctness.** Core trusts the engine's verdict.
+- **The policy engine's correctness.** Core trusts the engine's verdict. The
+  example engine in the package is for teaching, not for protecting anything.
 - **A hard fence around the handler.** Recording the approval under the
   lease right before an effect narrows the cancel/expiry race to a short
   window but can't stop a handler that is already running. Cancelling a job doesn't undo an effect

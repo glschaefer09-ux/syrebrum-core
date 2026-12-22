@@ -3,7 +3,8 @@
 **Sent anywhere: nothing by default.** Core has no telemetry, no update
 checks and no analytics. It opens network connections only when you ask it
 to:
-- to a FailStop engine at the address you configure (local only), and
+- to a FailStop engine at the address you configure (local only),
+- to the teaching engine on 127.0.0.1 while `syrebrum-core demo` runs, and
 - to an Ollama model server you configure (127.0.0.1 unless you opt in).
 
 **Stored:** one SQLite database, `~/.syrebrum/core.db`, plus SQLite's

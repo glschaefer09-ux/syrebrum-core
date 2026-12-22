@@ -1,0 +1,157 @@
+# SPDX-FileCopyrightText: 2026 CCD Enterprise & Development LLC
+# SPDX-License-Identifier: Apache-2.0
+import ast
+import json
+import shutil
+import socket
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from syrebrum_core import cli, demo, example_engine
+from syrebrum_core.jobs import GENESIS, JobBoard, _receipt_hash
+
+
+@pytest.fixture(autouse=True)
+def _private_tmp(tmp_path, monkeypatch):
+    """Throwaway folders land in the test's own owner-only folder."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    return tmp_path
+
+
+def _json(capsys, *args):
+    code = cli.main(["demo", "--json", *args])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_demo_shows_a_refusal_an_approval_and_a_refusal_in_order(capsys):
+    assert cli.main(["demo"]) == 0
+    out = capsys.readouterr().out
+    order = [out.index(s) for s in (
+        "1. No policy engine", "REFUSED: no FailStop engine is configured", "draft.txt is still there, unchanged",
+        "2. Engine running", "APPROVED: listed", "draft.txt is gone",
+        "3. Engine running", "REFUSED: not listed", "important.txt is still there, unchanged",
+        "Receipts: ok", "teaching example, not for production")]
+    assert order == sorted(order)
+
+
+def test_demo_leaves_nothing_behind(capsys, _private_tmp):
+    code, r = _json(capsys)
+    assert code == 0 and r["workspace"] is None and r["database"] is None
+    assert list(_private_tmp.iterdir()) == []
+
+
+def test_demo_json_has_real_verdicts_and_a_real_receipt_chain(capsys):
+    code, r = _json(capsys)
+    assert code == r["exit_code"] == 0
+    refused, approved, unlisted = r["steps"]
+    assert refused["target"] == approved["target"] != unlisted["target"]  # same request, only the engine changed
+    assert [(s["verdict"], s["job_state"], s["effect_ran"], s["file_intact"]) for s in r["steps"]] == [
+        ("deny", "denied", False, True), ("allow", "succeeded", True, False), ("deny", "denied", False, True)]
+    assert approved["policy_version"] == "demo-1" and r["policy"]["allow"] == [
+        {"tool": "fs.delete", "target": approved["target"]}]
+    assert [x["event"] for x in approved["receipts"]] == ["submitted", "leased", "effect_authorized", "succeeded"]
+    assert approved["decision_receipt"]["event"] == "effect_authorized"
+    prev = GENESIS
+    for x in (x for s in r["steps"] for x in s["receipts"]):  # recompute the chain from what was printed
+        assert x["prev_hash"] == prev
+        detail = json.dumps(x["detail"], sort_keys=True, separators=(",", ":"))
+        assert x["hash"] == _receipt_hash(x["job_id"], x["event"], detail, x["at"], prev)
+        prev = x["hash"]
+    assert r["verify"]["ok"] is True and r["verify"]["head"] == prev
+
+
+def test_keep_leaves_the_real_files_policy_and_receipts(capsys):
+    code, r = _json(capsys, "--keep")
+    assert code == 0
+    ws = Path(r["workspace"])
+    assert not (ws / demo.LISTED).exists()
+    assert (ws / demo.UNLISTED).read_text(encoding="utf-8") == demo.FILES[demo.UNLISTED]
+    assert example_engine.Policy.load(ws / "policy.json").pairs == {(demo.TOOL, str(ws / demo.LISTED))}
+    board = JobBoard(r["database"], readonly=True)
+    try:
+        stored = board.receipts()
+    finally:
+        board.close()
+    assert [(s.seq, s.hash, s.prev_hash, s.detail) for s in stored] == [
+        (x["seq"], x["hash"], x["prev_hash"], x["detail"]) for step in r["steps"] for x in step["receipts"]]
+    assert cli.main(["--db", r["database"], "verify", "--expect-head", r["verify"]["head"]]) == 0
+
+
+def test_tampering_with_a_copy_of_the_demo_database_fails_verify(capsys, _private_tmp):
+    _, r = _json(capsys, "--keep")
+    copy = _private_tmp / "copy"
+    shutil.copytree(r["workspace"], copy)
+    db = sqlite3.connect(copy / "demo.db")
+    db.execute("UPDATE receipts SET detail=replace(detail, 'deny', 'allow') WHERE event='denied'")
+    db.commit()
+    db.close()
+    capsys.readouterr()
+    assert cli.main(["--db", str(copy / "demo.db"), "verify"]) == 4
+    assert "receipt 3 was altered" in capsys.readouterr().out
+    assert cli.main(["--db", r["database"], "verify"]) == 0  # the original is untouched
+
+
+def test_demo_only_talks_to_loopback(capsys, monkeypatch):
+    seen = []
+
+    class Watched(socket.socket):
+        def connect(self, address):
+            seen.append(address)
+            super().connect(address)
+
+        def bind(self, address):
+            seen.append(address)
+            super().bind(address)
+    monkeypatch.setattr(socket, "socket", Watched)
+    assert cli.main(["demo"]) == 0
+    assert len(seen) == 3 and {a[0] for a in seen} == {"127.0.0.1"}
+
+
+def test_demo_ignores_a_configured_engine_and_db(capsys, monkeypatch, _private_tmp):
+    monkeypatch.setenv("SYREBRUM_FAILSTOP", "tcp://127.0.0.1:1")
+    monkeypatch.setenv("SYREBRUM_HOME", str(_private_tmp / "home"))
+    code = cli.main(["--db", str(_private_tmp / "other.db"), "demo", "--json"])
+    r = json.loads(capsys.readouterr().out)
+    assert code == 0 and r["steps"][0]["reason"].startswith("no FailStop engine is configured")
+    assert not (_private_tmp / "home").exists() and not (_private_tmp / "other.db").exists()
+
+
+@pytest.mark.parametrize("verdict", ["allow", "deny"])
+def test_demo_reports_an_engine_that_misbehaves(capsys, monkeypatch, verdict):
+    """An engine that says the same thing to everything makes the demo fail, so a pass means something."""
+    monkeypatch.setattr(example_engine.Policy, "verdict", lambda self, request: (verdict, "stuck"))
+    assert cli.main(["demo"]) == 4
+    out = capsys.readouterr().out
+    assert out.count("THIS IS NOT WHAT SHOULD HAVE HAPPENED") == 1 and "Please report this" in out
+
+
+def test_demo_help_explains_the_exit_codes(capsys):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["demo", "--help"])
+    assert e.value.code == 0
+    assert "Exits 0 when every step ended as promised" in " ".join(capsys.readouterr().out.split())
+
+
+def test_nothing_but_the_demo_uses_the_example_engine():
+    """Core must never fall back to the teaching engine."""
+    src = Path(demo.__file__).parent
+    users = {p.name for p in src.rglob("*.py") if "example_engine" in p.read_text(encoding="utf-8")}
+    assert users == {"demo.py", "example_engine.py"}
+
+
+def test_core_imports_only_the_standard_library():
+    src = Path(demo.__file__).parent
+    for path in src.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                names = [node.module]
+            else:
+                continue
+            for name in names:
+                assert name.split(".")[0] in sys.stdlib_module_names, f"{path.name} imports {name}"
